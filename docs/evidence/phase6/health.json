@@ -1,0 +1,36 @@
+{
+  "observed_utc": "2026-12-13T18:21:02.445328+00:00",
+  "https://doc-tracker-team16.onrender.com/system/health": {
+    "status": 200,
+    "body": {
+      "status": "ok",
+      "tool_version": "0.5.1",
+      "config_version": "mapping-v1.1",
+      "storage": "local",
+      "features": [
+        "prose_detector"
+      ]
+    }
+  },
+  "https://doc-tracker-team16.onrender.com/tester/health": {
+    "status": 200,
+    "body": {
+      "status": "ok",
+      "tool_version": "0.5.1",
+      "fixture_repo": "ParthGupta06/doc-tracker-fixtures",
+      "tests": 33
+    }
+  },
+  "https://documentationmodeldrifter-production.up.railway.app/system/health": {
+    "status": 200,
+    "body": {
+      "status": "ok",
+      "tool_version": "1.3.0+21bb788",
+      "config_version": "mapping-v1.1",
+      "storage": "volume",
+      "features": [
+        "model_drift"
+      ]
+    }
+  }
+}
