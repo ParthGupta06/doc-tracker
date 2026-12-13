@@ -34,7 +34,7 @@ def well_formed(report: dict) -> list[str]:
             problems.append(f"{r.get('test_id')}: empty message")
         if r.get("outcome") == "error" and r.get("source") not in SOURCES:
             problems.append(f"{r.get('test_id')}: error without valid source")
-    for key in ("code", "component", "system"):
+    for key in ("code", "component", "system", *(["model"] if "model" in report.get("coverage", {}) else [])):
         c = report.get("coverage", {}).get(key)
         if not isinstance(c, dict) or not c.get("basis"):
             problems.append(f"coverage.{key} missing or without basis")
@@ -42,7 +42,7 @@ def well_formed(report: dict) -> list[str]:
         cov, tot = c.get("covered"), c.get("total")
         if (cov is None) != (tot is None):
             problems.append(f"coverage.{key}: covered/total must both be null or both integers")
-        elif cov is not None and not (0 <= cov <= tot):
+        elif cov is not None and not (type(cov) is int and type(tot) is int and 0 <= cov <= tot):
             problems.append(f"coverage.{key}: covered must be between 0 and total")
     return problems
 
