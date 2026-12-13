@@ -163,3 +163,5 @@ def test_full_suite_against_in_process_system(monkeypatch: pytest.MonkeyPatch) -
     assert client.post("/tester/test/run", json={"session_id": sid}).status_code == 409
     assert client.get("/tester/test/report", params={"session_id": sid}).json() == report
     assert sid in system_module.sessions
+    assert report["session_id"] == sid
+    assert report["target_url"] == tester_module.OWN_SYSTEM

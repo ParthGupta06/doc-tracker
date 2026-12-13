@@ -1,15 +1,39 @@
-flowchart LR
-  Client["Grader, podmate or CI"] -->|/system| C1["C1 Interface and validation<br/>system/app.py, models.py"]
-  C1 --> C2["C2 Read-only fetch and resolve<br/>gitops.py (bare partial clone)"]
-  C2 --> C3["C3 Diff and classify<br/>analysis.py, classify.py"]
-  Rules[("mapping-v1.1.yaml")] --> C3
-  Rules --> C4
-  C3 --> C4["C4 Prose detector<br/>detect.py (Layer 1 + Python AST Layer 2)"]
-  C2 -->|"blobs read by object id, at most 1 MB"| C4
-  C4 --> C5["C5 Result builder and write-once store<br/>analysis.py, storage.py"]
-  C5 --> Store[("LocalStore (deployed)<br/>GitHubStore (configured by env)")]
-  C1 --> C6["C6 Retrieval"]
-  C6 --> Store
-  Tester["Tester /tester<br/>tester/app.py, suite.py"] -->|"project calls, any target_url"| C1
-  Tester -->|"session setup and coverage"| Cov["Session coverage<br/>coverage_tracker.py"]
-  C1 --> Logs["Structured JSON logs (stdout)"]
+flowchart TB
+  Client["Engineering, compliance, grader or PR job"]
+  Staff["Reviewer with a GitHub account"]
+  subgraph Render["Service boundary • one Docker container, one Uvicorn process"]
+    T["Tester /tester • 33 cases"]
+    TR[("RAM • reports and session IDs")]
+    C1["C1 /system validation and routing"]
+    Cov["Session line coverage"]
+    C2["C2 Fetch and resolve • temporary bare clone"]
+    C3["C3 Diff and classify"]
+    M[("mapping-v1.1")]
+    C4["C4 Prose and Python AST checks"]
+    C5["C5 Build and persist"]
+    C6["C6 Read saved analysis"]
+    C7["C7 Verify and import an authorized decision"]
+    S{"Configured store"}
+    L[("Local files • ephemeral on Render")]
+    Log[("Structured stdout")]
+    T <--> TR
+    T -->|self-test requests| C1
+    C1 <--> Cov
+    C1 --> C2 --> C3 --> C4 --> C5
+    M --> C3
+    M --> C4
+    C1 --> C6
+    C1 --> C7
+    C5 --> S
+    C6 <--> S
+    C7 <--> S
+    S <--> L
+    C5 --> Log
+  end
+  Client -->|HTTPS setup, run, report| T
+  Client <-->|HTTPS analysis, retrieval and review IDs| C1
+  T <-->|HTTPS pod calls and results| Peer["Team 15 system"]
+  C2 <-->|HTTPS Git objects| Repo["Untrusted public GitHub input"]
+  Staff -->|decision| GH["GitHub issue or PR comment"]
+  C7 <-->|HTTPS comment lookup| GH
+  S <-->|optional authenticated HTTPS| Durable[("Separate GitHub evidence repository")]

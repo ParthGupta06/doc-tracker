@@ -10,8 +10,9 @@ stateDiagram-v2
   Detect --> ErrorResult: mapped document has unsupported type
   Detect --> SuccessResult: every mapped check completed
   ErrorResult --> Persist
+  Detect --> Failed500: unreadable required blob or parse failure
   SuccessResult --> Persist
-  Persist --> Saved200: written once (O_EXCL)
+  Persist --> Saved200: exclusive local link or GitHub 201
   Persist --> Failed500: STORAGE_FAILED
   Rejected400 --> [*]
   NotFound404 --> [*]

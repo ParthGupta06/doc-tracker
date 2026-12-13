@@ -5,7 +5,7 @@ classDiagram
     head_commit: sha40
     base_commit: sha40 or null
     config_version: mapping-v1.1
-    tool_version: 0.5.0
+    tool_version: string
     status: SUCCESS or ERROR
     unmapped: list of paths
     created_at: ISO 8601 UTC
@@ -38,3 +38,14 @@ classDiagram
   AnalysisResult "1" *-- "0..*" Skipped : skipped
   AnalysisResult "1" *-- "0..*" Finding : issues
   AnalysisResult "1" *-- "0..1" ErrorBody : error
+  class Review {
+    analysis_id: string
+    finding_id: string
+    head_commit: sha40
+    reviewer: GitHub login
+    reviewer_id: integer
+    decision: CONFIRMED or DISMISSED
+    reviewed_at: UTC datetime
+    comment_url: string
+  }
+  Finding "1" -- "0..1" Review : keyed by analysis and finding

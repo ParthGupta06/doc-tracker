@@ -1,9 +1,9 @@
 {
   "system": "http://127.0.0.1:8636/system",
-  "before": "2026-12-13T18:01:40.336053+00:00",
+  "before": "2026-12-13T18:17:00.589879+00:00",
   "health": {
     "status": "ok",
-    "tool_version": "0.6.0",
+    "tool_version": "0.6.1",
     "config_version": "mapping-v1.1",
     "storage": "local",
     "features": [
@@ -13,12 +13,12 @@
   },
   "runs": [
     {
-      "analysis_id": "an-2b9fc81ddf1f44ef9b2c9a87d1b31e88",
+      "analysis_id": "an-e06e093075634f8986ab4fdce22c9149",
       "repository": "ParthGupta06/doc-tracker-fixtures",
       "head_commit": "332e59e3ba2b1a6c1a454ee75c3a71dfea0b4ff6",
       "base_commit": "add930c827b4f242d173fe6d26ebc068c8dd65fb",
       "config_version": "mapping-v1.1",
-      "tool_version": "0.6.0",
+      "tool_version": "0.6.1",
       "status": "SUCCESS",
       "error": null,
       "issues": [
@@ -57,15 +57,15 @@
       "unmapped": [
         "src/eval.py"
       ],
-      "created_at": "2026-12-13T18:01:41.099Z"
+      "created_at": "2026-12-13T18:17:01.191Z"
     },
     {
-      "analysis_id": "an-378489bd6f874e12b110b68f148fd415",
+      "analysis_id": "an-9f0948afd323442aa7e5cebb063c0d49",
       "repository": "ParthGupta06/doc-tracker-fixtures",
       "head_commit": "332e59e3ba2b1a6c1a454ee75c3a71dfea0b4ff6",
       "base_commit": "add930c827b4f242d173fe6d26ebc068c8dd65fb",
       "config_version": "mapping-v1.1",
-      "tool_version": "0.6.0",
+      "tool_version": "0.6.1",
       "status": "SUCCESS",
       "error": null,
       "issues": [
@@ -104,14 +104,14 @@
       "unmapped": [
         "src/eval.py"
       ],
-      "created_at": "2026-12-13T18:01:41.832Z"
+      "created_at": "2026-12-13T18:17:01.865Z"
     }
   ],
   "capture_matched": true,
-  "after": "2026-12-13T18:02:01.343815+00:00",
+  "after": "2026-12-13T18:18:58.753117+00:00",
   "health_after": {
     "status": "ok",
-    "tool_version": "0.6.0",
+    "tool_version": "0.6.1",
     "config_version": "mapping-v1.1",
     "storage": "local",
     "features": [

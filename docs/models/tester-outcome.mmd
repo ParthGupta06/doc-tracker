@@ -1,6 +1,6 @@
 flowchart TD
   Start["Next test T-01 to T-33"] --> Limit{"570 s run limit reached?"}
-  Limit -->|yes| SkipLimit["skip: tester run limit reached"]
+  Limit -->|yes| SkipLimit["In progress: tester error. Remaining: skip. Save and return 500."]
   Limit -->|no| Needs{"Needs a feature?"}
   Needs -->|no| Run["Send project calls, compare with golden-outputs.json"]
   Needs -->|yes| Health{"GET /health answered at start?"}
@@ -14,3 +14,6 @@ flowchart TD
   Run2 --> Outcome
   L2 --> Outcome
   Outcome --> Cover["Components count when the target answered;<br/>criteria count only on pass or fail"]
+  Cover --> End{"Last test?"}
+  End -->|no| Start
+  End -->|yes| Report["Read code coverage, add design coverage on self only, store report then return 200"]

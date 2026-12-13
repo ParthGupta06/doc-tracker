@@ -1,5 +1,5 @@
 {
-  "session_id": "57189b1f-0857-4274-854d-9a3e24794b0d",
+  "session_id": "2c163a71-ce4a-4ec5-a4cd-94be7b38f4bc",
   "target_url": "http://127.0.0.1:8636/system",
   "results": [
     {
@@ -187,7 +187,7 @@
     "model": {
       "covered": 8,
       "total": 10,
-      "basis": "Team 16 design v0.6.0, all mapped cases judged: D1, D2, D3, D4, D5, D6, D7, D8. https://github.com/ParthGupta06/doc-tracker/blob/v0.6.0/docs/SYSTEM.md#design-coverage"
+      "basis": "Team 16 design v0.6.1, all mapped cases judged: D1, D2, D3, D4, D5, D6, D7, D8. https://github.com/ParthGupta06/doc-tracker/blob/v0.6.1/docs/SYSTEM.md#design-coverage"
     }
   }
 }

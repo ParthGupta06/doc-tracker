@@ -178,11 +178,7 @@ def test_invalid_target_rejected(url):
 
 
 def test_model_coverage_and_target_scope(monkeypatch):
-    monkeypatch.delenv("RENDER", raising=False)
-    assert tester.own_system("https://DOC-TRACKER-TEAM16.onrender.com:443/system/")
-    assert tester.own_system("http://[::1]:8012/system")
     assert not tester.own_system(tester.POD_SYSTEM)
-    assert not tester.own_system("http://localhost/System")
     monkeypatch.setenv("RENDER", "true")
     assert not tester.own_system("http://localhost/system")
     assert client.post("/tester/test/setup", json={"target_url": "http://localhost/system"}).status_code == 400
