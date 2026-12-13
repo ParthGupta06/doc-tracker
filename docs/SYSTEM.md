@@ -203,3 +203,15 @@ the tester therefore runs 22 tests and skips 11; on Team 15's system it runs 30 
 | LIM-08 | Saved results and test sessions are lost when Render replaces the free instance; a second Render service (doc-tracker-5t4s) also runs v0.5.x but is not the registered URL | REQ-04, release checks |
 
 The local pytest suite assumes Linux paths (`tests/conftest.py`); CI runs it on Ubuntu.
+
+## 6. Phase 6 model coverage correction
+
+The tester now includes `coverage.model` on own-system reports under contract
+2.5.0 section 5. The denominator is the six implemented architecture nodes C1-C6
+in section 3.1. A node counts once when an answered project test names its component;
+skips and communication failures add no nodes. C7 is absent from this implementation
+and its model. This is architecture node coverage, not proof of AC-05, durable
+storage, lifecycle transition coverage, or complete regulatory compliance.
+The stored report and run response share the same measured block. Cross-team
+reports omit the field. Regression tests cover duplicate node counting, empty
+execution, own URL normalization, peer exclusion, and deployed localhost exclusion.
