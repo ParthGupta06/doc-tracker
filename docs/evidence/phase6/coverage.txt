@@ -1,0 +1,21 @@
+Name                             Stmts   Miss  Cover
+----------------------------------------------------
+doctracker/__init__.py               1      0   100%
+doctracker/coverage_tracker.py      48     17    65%
+doctracker/logging_setup.py         22      1    95%
+doctracker/main.py                  14      1    93%
+doctracker/system/__init__.py        0      0   100%
+doctracker/system/analysis.py       54      0   100%
+doctracker/system/app.py           165     17    90%
+doctracker/system/classify.py       49      2    96%
+doctracker/system/detect.py        105      6    94%
+doctracker/system/gitops.py        104      6    94%
+doctracker/system/models.py         49      0   100%
+doctracker/system/reviews.py        73      3    96%
+doctracker/system/storage.py        87     15    83%
+doctracker/tester/__init__.py        0      0   100%
+doctracker/tester/app.py           226     28    88%
+doctracker/tester/contract.py        9      0   100%
+doctracker/tester/suite.py         237     20    92%
+----------------------------------------------------
+TOTAL                             1243    116    91%

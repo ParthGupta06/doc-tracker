@@ -1,4 +1,4 @@
-"""Prints the Phase 3 Q3.1 operation-status table by probing a deployed system.
+"""Checks the core project operations and system test routes by probing a deployed system.
 
 Usage: python scripts/contract_status.py https://HOST/system  (or SYSTEM_BASE_URL env var)
 """
@@ -8,12 +8,13 @@ from __future__ import annotations
 import json
 import os
 import sys
+import uuid
 from pathlib import Path
 
 import httpx
 
 COMMITS = json.loads((Path(__file__).resolve().parents[1] / "doctracker/tester/commits.json").read_text())["commits"]
-REPO = os.environ.get("FIXTURE_REPO", "OWNER/doc-tracker-fixtures")
+REPO = os.environ.get("FIXTURE_REPO") or "ParthGupta06/doc-tracker-fixtures"
 
 
 def check(ok: bool) -> str:
@@ -35,7 +36,7 @@ def main() -> int:
         unk = c.get(f"{base}/analysis/an-{'0' * 32}")
         rows.append(("GET /analysis/{analysis_id}", "REQ-04, REQ-07", got.status_code == 200 and got.json() == ok.json(),
                      unk.status_code == 404 and unk.json().get("code") == "ANALYSIS_NOT_FOUND"))
-        sid = f"contract-{os.getpid()}"
+        sid = f"contract-{uuid.uuid4()}"
         st = c.post(f"{base}/test/setup", json={"session_id": sid, "setup": {}})
         dup = c.post(f"{base}/test/setup", json={"session_id": sid, "setup": {}})
         rows.append(("POST /test/setup", "testing interface", st.status_code == 201 and st.json() == {"session_id": sid},

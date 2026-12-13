@@ -11,21 +11,24 @@ from __future__ import annotations
 
 import base64
 import json
-import logging
 import os
 import re
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
-
-log = logging.getLogger("doctracker.storage")
 
 ANALYSIS_ID = re.compile(r"^an-[0-9a-f]{32}$")
 
 
 class StorageError(Exception):
     pass
+
+
+class AlreadySaved(StorageError):
+    """Another writer already published this record."""
 
 
 class EvidenceStore(Protocol):
@@ -50,21 +53,25 @@ class LocalStore:
     def save(self, analysis_id: str, result: dict[str, Any]) -> None:
         path = self.dir / f"{analysis_id}.json"
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
-            with os.fdopen(fd, "wb") as fh:
+            # Publish only a complete record. link() fails atomically on a competing create.
+            with tempfile.NamedTemporaryFile(dir=self.dir) as fh:
                 fh.write(_encode(result))
                 fh.flush()
                 os.fsync(fh.fileno())
+                os.fchmod(fh.fileno(), 0o444)
+                os.link(fh.name, path)
+        except FileExistsError as exc:
+            raise AlreadySaved("record already exists") from exc
         except OSError as exc:
             raise StorageError(f"could not write evidence file: {exc.strerror}") from exc
 
     def load(self, analysis_id: str) -> dict[str, Any] | None:
         path = self.dir / f"{analysis_id}.json"
-        if not path.exists():
-            return None
         try:
             data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
             return data
+        except FileNotFoundError:
+            return None
         except (OSError, ValueError) as exc:
             raise StorageError(f"could not read evidence file: {exc}") from exc
 
@@ -75,6 +82,7 @@ class GitHubStore:
     def __init__(self, repo: str, token: str, branch: str = "main"):
         self.repo = repo
         self.branch = branch
+        self.write_lock = threading.Lock()
         self.client = httpx.Client(
             base_url="https://api.github.com",
             headers={
@@ -84,7 +92,6 @@ class GitHubStore:
             },
             timeout=20,
         )
-        self.cache = LocalStore(os.environ.get("EVIDENCE_CACHE_DIR", "data/cache"))
 
     def save(self, analysis_id: str, result: dict[str, Any]) -> None:
         body = {
@@ -93,20 +100,16 @@ class GitHubStore:
             "branch": self.branch,
         }
         try:
-            resp = self.client.put(f"/repos/{self.repo}/contents/runs/{analysis_id}.json", json=body)
+            with self.write_lock:
+                resp = self.client.put(f"/repos/{self.repo}/contents/runs/{analysis_id}.json", json=body)
         except httpx.HTTPError as exc:
             raise StorageError(f"evidence repository unreachable: {type(exc).__name__}") from exc
+        if resp.status_code in (409, 422) and self.load(analysis_id) is not None:
+            raise AlreadySaved("record already exists")
         if resp.status_code != 201:
             raise StorageError(f"evidence repository rejected write: HTTP {resp.status_code}")
-        try:
-            self.cache.save(analysis_id, result)
-        except StorageError:
-            log.warning("cache write failed", extra={"analysis_id": analysis_id})
 
     def load(self, analysis_id: str) -> dict[str, Any] | None:
-        cached = self.cache.load(analysis_id)
-        if cached is not None:
-            return cached
         try:
             resp = self.client.get(
                 f"/repos/{self.repo}/contents/runs/{analysis_id}.json",
@@ -119,13 +122,20 @@ class GitHubStore:
             return None
         if resp.status_code != 200:
             raise StorageError(f"evidence repository read failed: HTTP {resp.status_code}")
-        data: dict[str, Any] = resp.json()
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise StorageError("invalid evidence JSON") from exc
+        if not isinstance(data, dict):
+            raise StorageError("invalid evidence object")
         return data
 
 
 def build_store() -> EvidenceStore:
     repo = os.environ.get("EVIDENCE_REPO")
     token = os.environ.get("EVIDENCE_TOKEN")
+    if bool(repo) != bool(token):
+        raise StorageError("EVIDENCE_REPO and EVIDENCE_TOKEN must be configured together")
     if repo and token:
         return GitHubStore(repo, token, os.environ.get("EVIDENCE_BRANCH", "main"))
     return LocalStore(os.environ.get("EVIDENCE_DIR", "data/runs"))

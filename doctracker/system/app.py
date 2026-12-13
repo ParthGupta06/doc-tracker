@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from typing import Any
@@ -16,7 +17,8 @@ from doctracker.system.analysis import run_analysis
 from doctracker.system.classify import load_config
 from doctracker.system.gitops import CommitNotFound, GitFailure, RepositoryNotFound
 from doctracker.system.models import AnalysisRequest, AnalysisResult, ErrorBody, TestSetupRequest
-from doctracker.system.storage import ANALYSIS_ID, StorageError, build_store
+from doctracker.system.reviews import Review, ReviewDenied, ReviewRequest, ReviewUnavailable, record_review, review_key
+from doctracker.system.storage import ANALYSIS_ID, AlreadySaved, StorageError, build_store
 
 log = logging.getLogger("doctracker.system")
 
@@ -47,6 +49,8 @@ def describe(exc: RequestValidationError) -> str:
     loc = [str(p) for p in first.get("loc", ()) if p != "body"]
     field = ".".join(loc)
     kind = first.get("type", "")
+    if kind == "extra_forbidden":
+        return "unexpected field"
     if kind == "json_invalid":
         return "request body is not valid JSON"
     if kind == "missing":
@@ -67,7 +71,7 @@ async def validation_handler(request: Request, exc: RequestValidationError) -> J
 
 def validation_response(request: Request, exc: RequestValidationError) -> JSONResponse:
     message = describe(exc)
-    log.info("request rejected", extra={"path": request.url.path, "reason": message})
+    log.info("request rejected", extra={"path": request.scope["route"].path, "reason": message})
     if request.url.path.endswith(TEST_PATHS):
         return test_error(400, message)
     return project_error(400, "INVALID_REQUEST", message)
@@ -76,7 +80,7 @@ def validation_response(request: Request, exc: RequestValidationError) -> JSONRe
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, Any]:
     return {"status": "ok", "tool_version": __version__, "config_version": load_config().config_version,
-            "storage": store.backend, "features": ["prose_detector"]}
+            "storage": store.backend, "features": ["prose_detector"], "commit": os.getenv("RENDER_GIT_COMMIT")}
 
 
 @app.post("/analyze", response_model=AnalysisResult, tags=["project"],
@@ -92,14 +96,14 @@ def analyze_request(req: AnalysisRequest) -> Any:
         return project_error(404, "REPOSITORY_NOT_FOUND", f"repository {req.repository} was not found or is not public")
     except CommitNotFound as exc:
         return project_error(404, "COMMIT_NOT_FOUND", f"commit {exc} was not found in {req.repository}")
-    except StorageError as exc:
-        log.error("evidence write failed", extra={"reason": str(exc)})
-        return project_error(500, "STORAGE_FAILED", "analysis evidence could not be saved; no result was recorded")
-    except GitFailure as exc:
-        log.error("analysis failed", extra={"reason": str(exc)})
+    except StorageError:
+        log.error("evidence write failed")
+        return project_error(500, "STORAGE_FAILED", "analysis evidence write could not be confirmed")
+    except GitFailure:
+        log.error("analysis failed")
         return project_error(500, "ANALYSIS_FAILED", "repository analysis failed")
     except Exception:
-        log.exception("unexpected analysis failure")
+        log.error("unexpected analysis failure")
         return project_error(500, "ANALYSIS_FAILED", "unexpected internal error")
 
 
@@ -114,12 +118,47 @@ def retrieve_request(analysis_id: str) -> Any:
         return project_error(404, "ANALYSIS_NOT_FOUND", f"analysis {analysis_id} does not exist")
     try:
         result = store.load(analysis_id)
-    except StorageError as exc:
-        log.error("evidence read failed", extra={"analysis_id": analysis_id, "reason": str(exc)})
+    except StorageError:
+        log.error("evidence read failed", extra={"analysis_id": analysis_id})
         return project_error(500, "STORAGE_FAILED", "saved analysis could not be retrieved")
     if result is None:
         return project_error(404, "ANALYSIS_NOT_FOUND", f"analysis {analysis_id} does not exist")
     return JSONResponse(content=result)
+
+
+REVIEW_PATH = "/analysis/{analysis_id}/reviews/{finding_id}"
+
+
+@app.post(REVIEW_PATH, status_code=201, response_model=Review, tags=["Team 16 review"],
+          responses={code: {"model": ErrorBody} for code in (400, 403, 404, 409, 500, 503)})
+def add_review(analysis_id: str, finding_id: str, request: ReviewRequest) -> Any:
+    """Import an authorized GitHub decision, preserving the original finding."""
+    try:
+        return record_review(store, analysis_id, finding_id, request.comment_id)
+    except LookupError:
+        return project_error(404, "FINDING_NOT_FOUND", "unknown analysis or finding")
+    except ReviewDenied:
+        return project_error(403, "REVIEW_DENIED", "comment does not authorize this review")
+    except ReviewUnavailable:
+        return project_error(503, "REVIEW_UNAVAILABLE", "could not verify GitHub comment")
+    except AlreadySaved:
+        return project_error(409, "ALREADY_REVIEWED", "a decision already exists for this finding")
+    except StorageError:
+        return project_error(500, "STORAGE_FAILED", "could not verify review storage")
+
+
+@app.get(REVIEW_PATH, response_model=Review, tags=["Team 16 review"],
+         responses={code: {"model": ErrorBody} for code in (404, 500)})
+def get_review(analysis_id: str, finding_id: str) -> Any:
+    try:
+        review = store.load(review_key(analysis_id, finding_id))
+    except LookupError:
+        review = None
+    except StorageError:
+        return project_error(500, "STORAGE_FAILED", "could not read review")
+    if review is None:
+        return project_error(404, "REVIEW_NOT_FOUND", "no decision found for this finding")
+    return review
 
 
 @app.post("/test/setup", status_code=201, tags=["testing"])

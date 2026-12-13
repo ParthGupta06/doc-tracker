@@ -1,4 +1,4 @@
-"""Validate against the pinned proposed pod schema, including optional drift fields."""
+"""Validate against the pinned pod schema, including optional drift fields."""
 from pathlib import Path
 from typing import Any
 

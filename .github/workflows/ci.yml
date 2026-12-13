@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, phase4-code, phase5]
+    branches: [main, phase4-code, phase5, phase6]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -39,12 +39,17 @@ jobs:
           coverage run --source=doctracker -m pytest -v
           coverage report
 
+      - name: Summarize the public PR on its checks page
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.private == false
+        run: python scripts/pr_summary.py
+
   deployed-suite:
     needs: static-and-unit
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       BASE: ${{ vars.DEPLOY_BASE_URL }}
+      TARGET: ${{ inputs.target_url || format('{0}/system', vars.DEPLOY_BASE_URL) }}
       FIXTURE_REPO: ${{ vars.FIXTURE_REPO }}
     steps:
       - uses: actions/checkout@v4
@@ -57,21 +62,36 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
-          if [ -n "$HOOK" ]; then curl -fsS -X POST "$HOOK&ref=${GITHUB_SHA}"; sleep 240; fi
-      - name: Wait for health
+          if [ -n "$HOOK" ]; then
+            curl -fsS -o /dev/null -X POST "$HOOK&ref=${GITHUB_SHA}"
+          fi
+      - name: Verify the registered host and release
         run: |
-          for i in $(seq 1 30); do
-            curl -fsS "$BASE/system/health" && exit 0; sleep 10
-          done; exit 1
+          test "$BASE" = "https://doc-tracker-team16.onrender.com"
+          for attempt in {1..36}; do
+            if curl -fsS --max-time 90 "$BASE/system/health" -o system-health.json &&
+               curl -fsS --max-time 90 "$BASE/tester/health" -o tester-health.json &&
+               jq -e -s --arg sha "$GITHUB_SHA" 'all(.[]; .status == "ok" and .commit == $sha)' system-health.json tester-health.json; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Deploy the release commit to doc-tracker-team16 and rerun the job"
+          exit 1
       - name: Contract status table
-        run: python scripts/contract_status.py "${{ github.event.inputs.target_url || format('{0}/system', vars.DEPLOY_BASE_URL) }}"
+        run: python scripts/contract_status.py "$TARGET"
       - name: Full suite through the testing interface
         run: |
-          python scripts/run_suite.py --tester "$BASE/tester" \
-            --target "${{ github.event.inputs.target_url || format('{0}/system', vars.DEPLOY_BASE_URL) }}" \
-            --out suite-report.json
+          options=(--strict)
+          if [ "$TARGET" = "$BASE/system" ]; then
+            options+=(--self-test)
+          fi
+          python scripts/run_suite.py --tester "$BASE/tester" --target "$TARGET" "${options[@]}" --out suite-report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: suite-report
-          path: suite-report.json
+          path: |
+            suite-report.json
+            system-health.json
+            tester-health.json

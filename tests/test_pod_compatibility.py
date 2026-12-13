@@ -168,6 +168,7 @@ def test_model_target_runs_t21_to_t33_against_published_answers(monkeypatch):
         assert results[f'T-{i}']['outcome'] == 'pass', results[f'T-{i}']
     assert calls.count('L2') == 3 and 'L8' in calls and calls.count('L5') == 2
     assert report['coverage']['component']['covered'] == 7  # C7 from T-22
+    assert 'model' not in report['coverage']
     acs = report['coverage']['system']['basis']
     assert 'AC-05' in acs and 'AC-09' in acs
 

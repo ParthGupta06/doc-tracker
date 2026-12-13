@@ -1,4 +1,4 @@
-"""Static, deterministic prose detector from the proposed pod v2.4.0 / v1.1 rules."""
+"""Static, deterministic prose detector from the pod contract 2.5.0 / v1.1 rules."""
 from __future__ import annotations
 
 import ast

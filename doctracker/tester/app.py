@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import uuid
 from typing import Any
 from urllib.parse import urlsplit
@@ -14,7 +15,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from jsonschema import ValidationError
-from pydantic import BaseModel, StrictStr
+from pydantic import BaseModel, Field, StrictStr
 
 from doctracker import __version__
 from doctracker.tester.contract import validate
@@ -22,7 +23,9 @@ from doctracker.tester.suite import ACCEPTANCE_CRITERIA, COMPONENTS, TESTS, Ctx,
 
 log = logging.getLogger("doctracker.tester")
 
-FIXTURE_REPO = os.environ.get("FIXTURE_REPO", "OWNER/doc-tracker-fixtures")
+FIXTURE_REPO = os.environ.get("FIXTURE_REPO", "ParthGupta06/doc-tracker-fixtures")
+OWN_SYSTEM = "https://doc-tracker-team16.onrender.com/system"
+POD_SYSTEM = "https://documentationmodeldrifter-production.up.railway.app/system"
 SETUP_TIMEOUT = min(float(os.environ.get("TESTER_SETUP_TIMEOUT", "110")), 110.0)
 CALL_TIMEOUT = min(float(os.environ.get("TESTER_CALL_TIMEOUT", "90")), 90.0)
 RUN_LIMIT = 570.0
@@ -41,7 +44,7 @@ class SetupBody(BaseModel):
 
 
 class RunBody(BaseModel):
-    session_id: StrictStr
+    session_id: StrictStr = Field(min_length=1)
 
 
 def err(status: int, message: str, source: str = "tester") -> JSONResponse:
@@ -55,27 +58,39 @@ async def validation_handler(request: Request, exc: RequestValidationError) -> J
     return err(400, f"invalid request: {field or 'body'} {first.get('msg', '')}".strip())
 
 
-def valid_target(url: str) -> str | None:
+def normalized_url(url: str) -> str:
+    if not re.fullmatch(r"https?://[^\s?#@\\]+", url) or re.search(r"%(?![0-9a-fA-F]{2})", url):
+        raise ValueError
     parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.netloc:
-        return "target_url must be an absolute http(s) URL"
-    if parts.query or parts.fragment or parts.username or parts.password:
-        return "target_url must not contain a query, fragment or credentials"
-    if parts.path.rstrip("/").endswith("/test"):
-        return "target_url must be the system base URL without /test"
-    return None
+    if not parts.hostname or parts.port == 0:
+        raise ValueError
+    parsed = httpx.URL(url)
+    if not parsed.host or parsed.path.rstrip("/").endswith("/test"):
+        raise ValueError
+    return str(parsed).rstrip("/")
+
+
+def own_system(target: str) -> bool:
+    url = normalized_url(target)
+    parts = urlsplit(url)
+    local = parts.hostname in {"localhost", "127.0.0.1", "::1"} and parts.path == "/system"
+    return url == OWN_SYSTEM or (local and not os.getenv("RENDER"))
 
 
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, Any]:
-    return {"status": "ok", "tool_version": __version__, "fixture_repo": FIXTURE_REPO, "tests": len(TESTS)}
+    return {"status": "ok", "tool_version": __version__, "fixture_repo": FIXTURE_REPO, "tests": len(TESTS),
+            "commit": os.getenv("RENDER_GIT_COMMIT")}
 
 
 @app.post("/test/setup", status_code=201, tags=["testing"])
 async def setup(body: SetupBody) -> Any:
-    problem = valid_target(body.target_url)
-    if problem:
-        return err(400, problem)
+    try:
+        normalized = normalized_url(body.target_url)
+    except (ValueError, httpx.InvalidURL):
+        return err(400, "target_url must be an HTTP(S) system base without credentials, query, fragment or /test")
+    if os.getenv("RENDER") and normalized not in {OWN_SYSTEM, POD_SYSTEM}:
+        return err(400, "use a registered Pod 15/16 system URL")
     target = body.target_url.rstrip("/")
     session_id = str(uuid.uuid4())
     try:
@@ -85,6 +100,8 @@ async def setup(body: SetupBody) -> Any:
     except (httpx.HTTPError, TimeoutError) as exc:
         log.warning("system setup unreachable", extra={"target_url": target, "error": type(exc).__name__})
         return err(500, f"system setup could not be reached: {type(exc).__name__}", "communication")
+    except Exception:
+        return err(500, "tester could not prepare the session")
     if resp.status_code != 201:
         try:
             payload = resp.json()
@@ -92,7 +109,11 @@ async def setup(body: SetupBody) -> Any:
             payload = {}
         message = payload.get("message") if isinstance(payload, dict) else None
         source = payload.get("source") if isinstance(payload, dict) else None
-        return err(resp.status_code, message or f"system setup returned HTTP {resp.status_code}", source or "system")
+        if not isinstance(message, str) or not message.strip():
+            message = f"system setup returned HTTP {resp.status_code}"
+        if source not in ("tester", "system", "communication", "unknown"):
+            source = "system"
+        return err(resp.status_code if resp.status_code >= 400 else 500, message, source)
     try:
         returned = resp.json().get("session_id")
     except (ValueError, AttributeError):
@@ -122,13 +143,37 @@ def coverage_block(executed: list[Any], code: dict[str, Any] | None,
     }
 
 
+# Each design assertion requires every listed case to reach a verdict. Local-only
+# review and restart checks stay in the denominator even on a clean pod run.
+DESIGN_TESTS = {
+    "D1": {"T-01", "T-06", "T-07"},
+    "D2": {"T-02", "T-03", "T-04", "T-05"},
+    "D3": {"T-18", "T-19", "T-20"},
+    "D4": {"T-21"},
+    "D5": {"T-14", "T-15", "T-16"},
+    "D6": {"T-08", "T-09", "T-10", "T-11", "T-12", "T-13"},
+    "D7": {"T-17"},
+    "D8": {"T-23"},
+    "D9": set(),
+    "D10": set(),
+}
+
+
+def model_coverage(judged: list[Any]) -> dict[str, Any]:
+    ids = {case.test_id for case in judged}
+    covered = [name for name, cases in DESIGN_TESTS.items() if cases and cases <= ids]
+    return {"covered": len(covered), "total": len(DESIGN_TESTS),
+            "basis": f"Team 16 design v{__version__}, all mapped cases judged: {', '.join(covered) or 'none'}. "
+                     f"https://github.com/ParthGupta06/doc-tracker/blob/v{__version__}/docs/SYSTEM.md#design-coverage"}
+
+
 def valid_code_coverage(value: Any) -> bool:
     if not isinstance(value, dict) or not isinstance(value.get("basis"), str) or not value["basis"]:
         return False
     cov, tot = value.get("covered"), value.get("total")
     if cov is None and tot is None:
         return True
-    return isinstance(cov, int) and isinstance(tot, int) and 0 <= cov <= tot
+    return type(cov) is int and type(tot) is int and 0 <= cov <= tot
 
 
 def unavailable_coverage(reason: str) -> dict[str, Any]:
@@ -239,8 +284,10 @@ async def run(body: RunBody) -> Any:
                         r['source'] = 'tester'
                     results.append(r)
         code = await fetch_code_coverage(client, target, body.session_id)
-    report = {'session_id': body.session_id, 'target_url': target, 'results': results,
-              'coverage': coverage_block(covered, code, judged)}
+    coverage = coverage_block(covered, code, judged)
+    if own_system(target):
+        coverage["model"] = model_coverage(judged)
+    report = {'session_id': body.session_id, 'target_url': target, 'results': results, 'coverage': coverage}
     session['report'] = report
     session['state'] = 'aborted' if aborted else 'done'
     if aborted:
