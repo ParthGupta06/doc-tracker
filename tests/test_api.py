@@ -145,7 +145,7 @@ def test_full_suite_against_in_process_system(monkeypatch: pytest.MonkeyPatch) -
         return real(*args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(tester_module.httpx, "AsyncClient", asgi_client)
-    setup = client.post("/tester/test/setup", json={"target_url": "http://testserver/system"})
+    setup = client.post("/tester/test/setup", json={"target_url": "http://localhost/system"})
     assert setup.status_code == 201
     sid = setup.json()["session_id"]
     assert client.get("/tester/test/report", params={"session_id": sid}).status_code == 409
@@ -160,3 +160,9 @@ def test_full_suite_against_in_process_system(monkeypatch: pytest.MonkeyPatch) -
     assert client.post("/tester/test/run", json={"session_id": sid}).status_code == 409
     assert client.get("/tester/test/report", params={"session_id": sid}).json() == report
     assert sid in system_module.sessions
+    assert report["session_id"] == sid
+    assert report["target_url"] == "http://localhost/system"
+    assert report["coverage"]["model"]["covered"] == 6
+    assert report["coverage"]["model"]["total"] == 6
+    assert report["coverage"]["model"]["basis"]
+    assert client.get("/tester/test/report", params={"session_id": sid}).json() == report
