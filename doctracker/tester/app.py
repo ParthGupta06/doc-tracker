@@ -122,13 +122,40 @@ def coverage_block(executed: list[Any], code: dict[str, Any] | None,
     }
 
 
+def own_system(target: str) -> bool:
+    """Pod contract section 5: normalize authority, retain exact path."""
+    parts = urlsplit(target)
+    host = (parts.hostname or "").lower()
+    try:
+        port = parts.port
+    except ValueError:
+        return False
+    default_port = 443 if parts.scheme.lower() == "https" else 80
+    if host == "doc-tracker-team16.onrender.com":
+        return parts.path.rstrip("/") == "/system" and port in (None, default_port)
+    return (not os.environ.get("RENDER") and host in {"localhost", "127.0.0.1", "::1"}
+            and parts.path.rstrip("/") == "/system")
+
+
+def model_coverage(executed: list[Any]) -> dict[str, Any]:
+    """Measure the six implemented component nodes in SYSTEM.md section 3.1."""
+    nodes = {"C1", "C2", "C3", "C4", "C5", "C6"}
+    exercised = nodes & {c for case in executed for c in case.components}
+    return {"covered": len(exercised), "total": len(nodes),
+            "basis": "Architecture model node coverage: docs/SYSTEM.md section 3.1, C1-C6; "
+                     "answered project tests (pass/fail/system error), counted once: "
+                     + (", ".join(sorted(exercised)) or "none")
+                     + ". C7 is explicitly absent from the implemented model. "
+                       "This does not measure lifecycle edges, data schemas, or requirement satisfaction."}
+
+
 def valid_code_coverage(value: Any) -> bool:
     if not isinstance(value, dict) or not isinstance(value.get("basis"), str) or not value["basis"]:
         return False
     cov, tot = value.get("covered"), value.get("total")
     if cov is None and tot is None:
         return True
-    return isinstance(cov, int) and isinstance(tot, int) and 0 <= cov <= tot
+    return type(cov) is int and type(tot) is int and 0 <= cov <= tot
 
 
 def unavailable_coverage(reason: str) -> dict[str, Any]:
@@ -241,6 +268,8 @@ async def run(body: RunBody) -> Any:
         code = await fetch_code_coverage(client, target, body.session_id)
     report = {'session_id': body.session_id, 'target_url': target, 'results': results,
               'coverage': coverage_block(covered, code, judged)}
+    if own_system(target):
+        report['coverage']['model'] = model_coverage(covered)
     session['report'] = report
     session['state'] = 'aborted' if aborted else 'done'
     if aborted:
